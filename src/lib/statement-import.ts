@@ -13,7 +13,7 @@ export type ImportMethod = "card" | "transfer" | "cash";
 
 export type StatementKind =
   | "expense" // 지출로 가져올 수 있음
-  | "deposit" // 입금 (가져오지 않음)
+  | "deposit" // 입금 (수입 권한이 있으면 수입으로 가져온다)
   | "cancel" // 취소·환불 (가져오지 않음)
   | "invalid"; // 읽지 못한 줄
 
@@ -38,7 +38,7 @@ export type ParsedStatement =
   | { ok: true; format: StatementFormat; headerLine: number; columns: Partial<Record<Role, string>>; rows: StatementRow[] }
   | { ok: false; error: string };
 
-type Role = "date" | "time" | "withdrawal" | "deposit" | "amount" | "merchant" | "type" | "status";
+type Role = "date" | "time" | "withdrawal" | "deposit" | "amount" | "merchant" | "type" | "status" | "balance";
 
 /** 역할별 머리글 이름 (정리한 뒤 정확히 같아야 한다). 앞쪽이 우선. */
 const HEADERS: Record<Role, string[]> = {
@@ -50,10 +50,12 @@ const HEADERS: Record<Role, string[]> = {
   merchant: ["가맹점명", "가맹점", "이용가맹점", "이용하신곳", "이용처", "사용처", "거래처", "기재내용", "거래내용", "내용", "받는분", "받는분/보낸분", "보낸분/받는분", "상대방", "거래점"],
   type: ["적요", "거래구분", "구분", "거래종류", "거래유형", "이용구분", "승인구분", "카드구분"],
   status: ["취소여부", "취소구분", "승인상태", "처리상태", "상태", "결과"],
+  // 잔액 칸이 있는데 출금·입금 칸이 따로 없으면, 금액 한 칸에 +(입금)/−(출금)으로 적은 통장 파일이다 (토스뱅크 등)
+  balance: ["거래후잔액", "잔액", "잔고", "거래후잔고"],
 };
 
 /** 정해진 순서대로 역할을 배정한다 (앞에서 가져간 칸은 뒤에서 못 쓴다) */
-const ROLE_ORDER: Role[] = ["date", "time", "withdrawal", "deposit", "amount", "merchant", "type", "status"];
+const ROLE_ORDER: Role[] = ["date", "time", "withdrawal", "deposit", "amount", "merchant", "type", "status", "balance"];
 
 /** 머리글을 찾을 때 볼 최대 줄 수 (위에 계좌 정보 등이 몇 줄 있다) */
 const HEADER_SEARCH_ROWS = 40;
@@ -81,10 +83,18 @@ function detectColumns(row: Cell[]) {
       }
     }
   }
-  // 내용 칸이 없으면 적요를 가맹점으로 쓴다
+  // 내용 칸이 없으면 적요를 가맹점으로 쓰고, 남은 칸에서 거래 구분(거래유형 등)을 다시 찾는다
   if (columns.merchant === undefined && columns.type !== undefined) {
     columns.merchant = columns.type;
     delete columns.type;
+    for (const keyword of HEADERS.type) {
+      const idx = names.findIndex((n, i) => !used.has(i) && n === keyword);
+      if (idx >= 0) {
+        columns.type = idx;
+        used.add(idx);
+        break;
+      }
+    }
   }
   return columns;
 }
@@ -195,7 +205,9 @@ export function parseStatement(rows: Cell[][]): ParsedStatement {
   }
 
   const { index, columns } = header;
-  const format: StatementFormat = columns.withdrawal !== undefined ? "bank" : "card";
+  // 금액 한 칸 + 잔액 칸 = +/− 부호로 입출금을 적은 통장 파일 (토스뱅크 등)
+  const signedBank = columns.withdrawal === undefined && columns.amount !== undefined && columns.balance !== undefined;
+  const format: StatementFormat = columns.withdrawal !== undefined || signedBank ? "bank" : "card";
   const headerRow = rows[index] ?? [];
   const columnNames: Partial<Record<Role, string>> = {};
   for (const [role, i] of Object.entries(columns) as [Role, number][]) columnNames[role] = text(headerRow[i]);
@@ -227,7 +239,17 @@ export function parseStatement(rows: Cell[][]): ParsedStatement {
     let kind: StatementKind;
     let amount: number | null;
 
-    if (format === "bank") {
+    if (signedBank) {
+      const value = parseAmountCell(get(row, "amount"));
+      if (value === null) {
+        parsed.push({ ...base, kind: "invalid", amount: null, note: "금액을 읽지 못했어요." });
+        continue;
+      }
+      if (value === 0) continue;
+      // −는 출금(지출), +는 입금. 취소로 돌아온 돈은 +로 들어오므로 '취소'로 본다
+      kind = isCancel ? "cancel" : value < 0 ? "expense" : "deposit";
+      amount = Math.abs(value);
+    } else if (format === "bank") {
       const out = parseAmountCell(get(row, "withdrawal"));
       const inn = columns.deposit !== undefined ? parseAmountCell(get(row, "deposit")) : 0;
       if (out === null || inn === null) {

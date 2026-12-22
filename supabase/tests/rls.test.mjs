@@ -523,6 +523,20 @@ const incExempt = await deposit("24김납부", 20000);
 check("학회비 면제자에게는 입금을 연결하지 않음",
   (await db.query(`select count(*)::int as n from public.event_participants where paid_income_id = $1`, [incExempt])).rows[0].n === 0);
 
+// 거래내역 파일로 가져온 입금 (문자 없이, 사용자가 수입으로 저장)
+const importDeposit = async (payer, amount, source = "기타", method = "transfer") =>
+  (await as(A, `insert into public.incomes (term_id, received_on, source, payer, amount, payment_method, created_by)
+    values ($1, '2026-12-11', $2, $3, $4, $5, $6) returning id`, [term2, source, payer, amount, method, A])).rows[0].id;
+await importDeposit("한현금", 20000, "학회비");
+check("가져온 입금이라도 학회비처럼 다른 항목이면 대조하지 않음", (await pOf("한현금", "24")).paid === false);
+await importDeposit("한현금", 20000, "기타", "cash");
+check("현금 수입은 대조하지 않음", (await pOf("한현금", "24")).paid === false);
+const incImported = await importDeposit("한현금", 20000, "행사 별도 납입");
+check("거래내역으로 가져온 입금도 이름·금액이 맞으면 납부 체크", (await pOf("한현금", "24")).paid_income_id === incImported);
+const incUnlinked = await importDeposit("모르는사람", 40000);
+check("가져온 미연결 입금도 '입금 확인 필요'에 나옴",
+  (await as(A, `select income_id from public.event_unmatched_deposits($1)`, [evC])).rows.some((r) => r.income_id === incUnlinked));
+
 const evJ = (await as(A, `insert into public.events (term_id, kind, name, fee, created_by) values ($1, 'jacket', '과잠', 30000, $2) returning id`, [term2, A])).rows[0].id;
 await as(A, `insert into public.event_participants (event_id, name, student_no, fields) values ($1, '정과잠', '23', '{"수량":"2벌"}')`, [evJ]);
 const incJ = await deposit("정과잠", 60000);

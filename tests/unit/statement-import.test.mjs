@@ -41,7 +41,7 @@ describe("통장 거래내역 (출금·입금 칸)", () => {
     });
   });
 
-  test("입금은 가져오지 않음", () => {
+  test("입금은 입금으로 구분 (수입으로 가져온다)", () => {
     assert.equal(result.rows[2].kind, "deposit");
   });
 
@@ -60,6 +60,42 @@ describe("통장 거래내역 (출금·입금 칸)", () => {
 
   test("합계 줄은 건너뜀", () => {
     assert.equal(result.rows.length, 5);
+  });
+});
+
+describe("통장 거래내역 (금액 한 칸에 +/−, 토스뱅크형)", () => {
+  const rows = [
+    ["토스뱅크 거래내역"],
+    ["거래 일시", "적요", "거래 유형", "거래 기관", "계좌번호", "거래 금액", "거래 후 잔액", "메모"],
+    ["2026.12.22 15:58:12", "이희석", "입금", "카카오뱅크", "3333-**-****", "25,000", "1,025,000", ""],
+    ["2026.12.22 18:30:00", "△△식당", "체크카드", "", "", "-152,000", "873,000", ""],
+    ["2026.12.23 09:10:00", "○○펜션", "이체", "국민은행", "123-***", "-300,000", "573,000", "MT 예약금"],
+    ["2026.12.23 10:00:00", "△△식당", "체크카드취소", "", "", "152,000", "725,000", ""],
+  ];
+  const result = parseStatement(rows);
+
+  test("통장 형식으로 판단하고 적요를 내용으로, 거래 유형을 구분으로 쓴다", () => {
+    assert.equal(result.ok, true);
+    assert.equal(result.format, "bank");
+    assert.equal(result.columns.merchant, "적요");
+    assert.equal(result.columns.type, "거래 유형");
+  });
+
+  test("+는 입금, −는 지출", () => {
+    assert.deepEqual(pick(result.rows[0]), {
+      kind: "deposit", spentOn: "2026-12-22", time: "15:58", merchant: "이희석", amount: 25000, method: "transfer",
+    });
+    assert.deepEqual(pick(result.rows[1]), {
+      kind: "expense", spentOn: "2026-12-22", time: "18:30", merchant: "△△식당", amount: 152000, method: "card",
+    });
+    assert.deepEqual(pick(result.rows[2]), {
+      kind: "expense", spentOn: "2026-12-23", time: "09:10", merchant: "○○펜션", amount: 300000, method: "transfer",
+    });
+  });
+
+  test("취소로 돌아온 +금액은 입금이 아니라 취소", () => {
+    assert.equal(result.rows[3].kind, "cancel");
+    assert.equal(result.rows[1].cancelledInFile, true);
   });
 });
 
