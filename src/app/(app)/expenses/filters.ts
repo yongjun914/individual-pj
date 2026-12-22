@@ -1,5 +1,7 @@
 /** 지출 목록 필터 (주소의 검색 조건) */
 
+import { cleanSearch } from "@/lib/search";
+
 export const RECEIPT_FILTERS = ["all", "missing", "attached", "excused"] as const;
 export type ReceiptFilter = (typeof RECEIPT_FILTERS)[number];
 
@@ -21,6 +23,8 @@ export const RECEIPT_FILTER_STATUS = {
 export const UNCATEGORIZED = "none";
 
 export type ExpenseFilters = {
+  /** 검색어: 사용처·품목·메모·행사 이름 */
+  q: string | null;
   term: string | null;
   from: string | null;
   to: string | null;
@@ -52,6 +56,7 @@ export function parseFilters(params: RawParams): ExpenseFilters {
   if (from && to && from > to) [from, to] = [to, from];
 
   return {
+    q: cleanSearch(params.q),
     term: term && UUID.test(term) ? term : null,
     from,
     to,
@@ -61,5 +66,5 @@ export function parseFilters(params: RawParams): ExpenseFilters {
 }
 
 export function hasActiveFilter(f: ExpenseFilters) {
-  return Boolean(f.term || f.from || f.to || f.category || f.receipt !== "all");
+  return Boolean(f.q || f.term || f.from || f.to || f.category || f.receipt !== "all");
 }

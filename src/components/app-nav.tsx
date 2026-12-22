@@ -20,9 +20,35 @@ export type NavUser = {
   canSettings: boolean;
   /** 상단 바 로고: 상명대는 학교 로고, 그 밖은 학사모 */
   brand: SchoolBrand;
+  /** '행사 관리'에 마우스를 올리면 펼쳐지는 행사 목록 */
+  events: { id: string; name: string }[];
 };
 
 type NavItem = { href: string; label: string; need?: "audit" | "settings" | "admin" };
+type SubLink = { href: string; label: string };
+
+/** 메뉴에 마우스를 올리면 아래로 펼쳐지는 하위 메뉴. 없는 메뉴는 펼치지 않는다. */
+const SUB_LINKS: Record<string, SubLink[]> = {
+  "/expenses": [
+    { href: "/expenses", label: "지출 목록" },
+    { href: "/expenses/new", label: "지출 등록" },
+    { href: "/expenses/import", label: "거래내역 가져오기" },
+  ],
+  "/incomes": [
+    { href: "/incomes", label: "수입 목록" },
+    { href: "/incomes/new", label: "수입 등록" },
+  ],
+  "/settings": [
+    { href: "/settings", label: "학생회 설정" },
+    { href: "/settings/payments", label: "결제 문자 연동" },
+  ],
+};
+
+/** 하위 메뉴 (행사 관리는 만든 행사 목록, 행사가 없으면 빈 목록) */
+function subLinksFor(href: string, user: NavUser | null): SubLink[] | null {
+  if (href === "/events") return (user?.events ?? []).map((e) => ({ href: `/events/${e.id}`, label: e.name }));
+  return SUB_LINKS[href] ?? null;
+}
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "홈" },
@@ -57,6 +83,16 @@ export function TopBar({ user }: { user: NavUser | null }) {
   const setMenuOpen = (open: boolean) => setMenuOpenAt(open ? pathname : null);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  // 메뉴에 마우스를 올리면 그 메뉴 아래로 하위 목록을 펼친다 (PC)
+  const barRef = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<{ href: string; left: number } | null>(null);
+  const hoverLinks = hover ? subLinksFor(hover.href, user) : null;
+  const openSub = (href: string, el: HTMLElement) => {
+    if (!subLinksFor(href, user)) return setHover(null);
+    const barLeft = barRef.current?.getBoundingClientRect().left ?? 0;
+    setHover({ href, left: el.getBoundingClientRect().left - barLeft });
+  };
+
   // 메뉴 바깥을 누르면 닫는다
   useEffect(() => {
     if (!menuOpen) return;
@@ -68,9 +104,15 @@ export function TopBar({ user }: { user: NavUser | null }) {
   }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/80 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/80">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 md:px-8 xl:gap-6">
-        <Link href="/" className="flex shrink-0 items-center gap-2 font-bold">
+    <header
+      onMouseLeave={() => setHover(null)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHover(null);
+      }}
+      className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/80 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/80"
+    >
+      <div ref={barRef} className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 md:px-8 xl:gap-6">
+        <Link href="/" onMouseEnter={() => setHover(null)} className="flex shrink-0 items-center gap-2 font-bold">
           <Image src={`/icons/${user?.brand ?? "default"}/icon-192.png`} alt="" width={36} height={36} priority className="h-9 w-9 rounded-lg" />
           <span className="text-lg">학생회 업무포털</span>
         </Link>
@@ -80,6 +122,11 @@ export function TopBar({ user }: { user: NavUser | null }) {
             <Link
               key={item.href}
               href={item.href}
+              onMouseEnter={(e) => openSub(item.href, e.currentTarget)}
+              onFocus={(e) => openSub(item.href, e.currentTarget)}
+              onClick={() => setHover(null)}
+              aria-haspopup={subLinksFor(item.href, user) ? "true" : undefined}
+              aria-expanded={subLinksFor(item.href, user) ? hover?.href === item.href : undefined}
               aria-current={isActive(pathname, item.href) ? "page" : undefined}
               className={`whitespace-nowrap rounded-full px-2.5 py-1.5 font-medium xl:px-3 transition-colors ${
                 isActive(pathname, item.href)
@@ -93,7 +140,7 @@ export function TopBar({ user }: { user: NavUser | null }) {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2" onMouseEnter={() => setHover(null)}>
           {user && (
             <div ref={menuRef} className="relative hidden lg:block">
               <button
@@ -144,6 +191,34 @@ export function TopBar({ user }: { user: NavUser | null }) {
           </button>
         </div>
       </div>
+
+      {/* PC: 메뉴 아래로 펼쳐지는 하위 목록 (전체 폭 띠 + 메뉴 바로 아래 세로 목록) */}
+      {hover && hoverLinks && (
+        <div className="absolute inset-x-0 top-full hidden border-b border-zinc-200/70 bg-white shadow-[0_12px_24px_-16px_rgb(0_0_0/0.25)] lg:block dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="mx-auto min-h-24 max-w-6xl py-4">
+            {hoverLinks.length > 0 && (
+              <ul className="flex w-max flex-col gap-1" style={{ marginLeft: hover.left }}>
+                {hoverLinks.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      onClick={() => setHover(null)}
+                      aria-current={pathname === link.href ? "page" : undefined}
+                      className={`block max-w-64 truncate rounded-lg px-2.5 py-1.5 xl:px-3 ${
+                        pathname === link.href
+                          ? "font-semibold text-blue-700 dark:text-blue-300"
+                          : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+                      }`}
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
 
       {mobileOpen && (
         <nav aria-label="전체 메뉴" className="border-t border-zinc-200 bg-white px-4 pb-4 lg:hidden dark:border-zinc-800 dark:bg-zinc-950">

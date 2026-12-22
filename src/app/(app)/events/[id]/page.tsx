@@ -18,10 +18,12 @@ import {
 } from "@/lib/events";
 import { formatLongDate, formatWon, todayInSeoul } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { roleLabel } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
 import { EventForm } from "../event-form";
 import { EventTabs } from "./event-tabs";
+import { MemberBulkAdd, type MemberCandidate } from "./member-bulk-add";
 import {
   AddParticipant,
   DeleteEventButton,
@@ -109,6 +111,7 @@ async function EventContent({
   ]);
   const participants = participantRows ?? [];
   const canEdit = event.terms.is_active && can(membership, "events");
+  const memberCandidates = canEdit ? await loadMemberCandidates(supabase, event.term_id, participants) : [];
   const status = eventStatus(event.starts_on, event.ends_on, todayInSeoul());
   const paid = paidTotal(event.kind, Number(event.fee), participants);
   const attendedCount = participants.filter((p) => p.attended).length;
@@ -171,7 +174,7 @@ async function EventContent({
       />
 
       {tab === "roster" && (
-        <RosterTab event={event} participants={participants} canEdit={canEdit} />
+        <RosterTab event={event} participants={participants} canEdit={canEdit} memberCandidates={memberCandidates} />
       )}
       {tab === "money" && <MoneyTab event={event} participants={participants} canEdit={canEdit} paid={paid} />}
       {tab === "info" && <InfoTab event={event} canEdit={canEdit} />}
@@ -179,11 +182,86 @@ async function EventContent({
   );
 }
 
-function RosterTab({ event, participants, canEdit }: { event: EventDetail; participants: Participant[]; canEdit: boolean }) {
+/**
+ * '학생회 멤버 일괄 추가'에 보여 줄 현재 연도 멤버.
+ * 학번·학년은 같은 연도의 이전 행사 명단에서 같은 이름으로 넣은 값을 가져온다.
+ */
+async function loadMemberCandidates(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  termId: string,
+  participants: Participant[],
+): Promise<MemberCandidate[]> {
+  const { data: members } = await supabase
+    .from("memberships")
+    .select("user_id, role, position, created_at")
+    .eq("term_id", termId)
+    .order("created_at")
+    .overrideTypes<{ user_id: string; role: string; position: string }[], { merge: false }>();
+  if (!members || members.length === 0) return [];
+
+  const [{ data: profiles }, { data: past }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, display_name")
+      .in(
+        "id",
+        members.map((m) => m.user_id),
+      ),
+    supabase
+      .from("event_participants")
+      .select("name, student_no, grade, events!inner(term_id)")
+      .eq("events.term_id", termId)
+      .order("created_at", { ascending: false })
+      .limit(2000)
+      .overrideTypes<{ name: string; student_no: string; grade: number | null }[], { merge: false }>(),
+  ]);
+
+  const nameOf = new Map((profiles ?? []).map((p) => [p.id, (p.display_name ?? "").trim()]));
+  // 같은 이름의 가장 최근 학번·학년
+  const lastSeen = new Map<string, { studentNo: string; grade: string }>();
+  for (const p of past ?? []) {
+    if (!lastSeen.has(p.name)) lastSeen.set(p.name, { studentNo: p.student_no, grade: p.grade ? String(p.grade) : "" });
+  }
+  const inRoster = new Set(participants.map((p) => p.name));
+
+  return members
+    .map((m) => {
+      const name = nameOf.get(m.user_id) || "이름 없음";
+      const seen = lastSeen.get(name);
+      return {
+        userId: m.user_id,
+        name,
+        position: m.position || roleLabel(m.role),
+        studentNo: seen?.studentNo ?? "",
+        grade: seen?.grade ?? "",
+        alreadyIn: inRoster.has(name),
+      };
+    });
+}
+
+function RosterTab({
+  event,
+  participants,
+  canEdit,
+  memberCandidates,
+}: {
+  event: EventDetail;
+  participants: Participant[];
+  canEdit: boolean;
+  memberCandidates: MemberCandidate[];
+}) {
   const jacket = event.kind === "jacket" ? jacketSummary(participants) : null;
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-6">
+        {canEdit && (
+          <Card
+            title="학생회 멤버 일괄 추가"
+            description="학생회 멤버를 한 번에 명단에 넣어요. 빠질 사람만 체크를 풀어 주세요."
+          >
+            <MemberBulkAdd key={participants.length} eventId={event.id} members={memberCandidates} />
+          </Card>
+        )}
         {canEdit && (
           <Card title="한 명씩 추가" description="이름과 학번(22, 24처럼 2자리)은 꼭 넣어 주세요. 학년은 없어도 돼요.">
             <AddParticipant eventId={event.id} kind={event.kind} extraFields={event.extra_fields} />

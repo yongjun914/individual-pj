@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -9,6 +10,7 @@ import { EVENT_KIND_LABELS, EVENT_STATUS_LABELS, eventStatus, type EventKind, ty
 import { formatShortDate, formatWon, todayInSeoul } from "@/lib/format";
 import { getActiveMemberships } from "@/lib/memberships";
 import { canAny } from "@/lib/permissions";
+import { MAX_SEARCH, cleanSearch, ilikeAny } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "행사 관리" };
@@ -33,7 +35,7 @@ const STATUS_STYLE: Record<EventStatus, string> = {
   done: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
 };
 
-export default function EventsPage() {
+export default function EventsPage({ searchParams }: PageProps<"/events">) {
   return (
     <Page>
       <PageHeader
@@ -41,24 +43,28 @@ export default function EventsPage() {
         description="개강총회·MT·과잠 신청처럼 명단이 필요한 행사를 만들고, 참석·납부를 체크해요. 지출 분류와 연결돼서 행사별 돈도 한눈에 보여요."
       />
       <Suspense fallback={<p className="text-zinc-500">불러오는 중…</p>}>
-        <EventsContent />
+        <EventsContent searchParams={searchParams} />
       </Suspense>
     </Page>
   );
 }
 
-async function EventsContent() {
+async function EventsContent({ searchParams }: { searchParams: PageProps<"/events">["searchParams"] }) {
+  // 검색어: 행사 이름·장소·메모
+  const q = cleanSearch((await searchParams).q);
   const userId = await requireUserId("/events");
   const supabase = await createClient();
   const memberships = await getActiveMemberships(supabase, userId);
   if (memberships.length === 0) redirect("/onboarding");
 
   const termIds = memberships.map((m) => m.terms.id);
-  const { data: events } = await supabase
+  let eventQuery = supabase
     .from("events")
     .select("id, term_id, kind, name, starts_on, ends_on, place, fee, capacity, form_url")
     .in("term_id", termIds)
-    .is("deleted_at", null)
+    .is("deleted_at", null);
+  if (q) eventQuery = eventQuery.or(ilikeAny(["name", "place", "memo"], q));
+  const { data: events } = await eventQuery
     .order("starts_on", { ascending: false, nullsFirst: true })
     .order("created_at", { ascending: false })
     .overrideTypes<EventRow[], { merge: false }>();
@@ -91,11 +97,40 @@ async function EventsContent() {
         </ButtonLink>
       </div>
 
+      <Form action="/events" className="flex max-w-md items-center gap-2">
+        <input
+          type="search"
+          name="q"
+          defaultValue={q ?? ""}
+          maxLength={MAX_SEARCH}
+          placeholder="행사 이름, 장소로 검색"
+          aria-label="행사 검색"
+          className="h-11 min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 text-base outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 dark:border-zinc-700 dark:bg-zinc-900"
+        />
+        <button
+          type="submit"
+          className="h-11 rounded-xl bg-zinc-900 px-4 font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+        >
+          검색
+        </button>
+        {q && (
+          <Link href="/events" className="text-sm text-zinc-500 underline-offset-4 hover:underline">
+            초기화
+          </Link>
+        )}
+      </Form>
+
       {(events ?? []).length === 0 ? (
-        <div className="space-y-3 rounded-2xl border border-dashed border-zinc-300 p-8 text-center dark:border-zinc-700">
-          <p className="text-lg font-medium">아직 만든 행사가 없어요.</p>
-          <p className="text-zinc-500">개강총회, MT, LT, 신환회, 종강총회, 과잠 신청 같은 행사를 만들어 명단을 관리해 보세요.</p>
-        </div>
+        q ? (
+          <p className="rounded-2xl border border-dashed border-zinc-300 p-8 text-center text-zinc-500 dark:border-zinc-700">
+            &lsquo;{q}&rsquo;에 맞는 행사가 없어요.
+          </p>
+        ) : (
+          <div className="space-y-3 rounded-2xl border border-dashed border-zinc-300 p-8 text-center dark:border-zinc-700">
+            <p className="text-lg font-medium">아직 만든 행사가 없어요.</p>
+            <p className="text-zinc-500">개강총회, MT, LT, 신환회, 종강총회, 과잠 신청 같은 행사를 만들어 명단을 관리해 보세요.</p>
+          </div>
+        )
       ) : (
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {(events ?? []).map((e) => {

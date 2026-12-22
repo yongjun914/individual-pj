@@ -10,6 +10,7 @@ import { requireUserId } from "@/lib/auth";
 import { countsTowardTotal } from "@/lib/expenses";
 import { formatWon } from "@/lib/format";
 import { getActiveMemberships } from "@/lib/memberships";
+import { MAX_SEARCH, ilikeAny } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 import { termOrgLabel } from "@/lib/terms";
 
@@ -85,6 +86,14 @@ async function ExpensesContent({ searchParams }: { searchParams: PageProps<"/exp
   if (filters.category === UNCATEGORIZED) query = query.is("category_id", null);
   else if (filters.category) query = query.eq("category_id", filters.category);
   if (filters.receipt !== "all") query = query.eq("status", RECEIPT_FILTER_STATUS[filters.receipt]);
+  if (filters.q) {
+    // 사용처·품목·메모, 그리고 이름에 검색어가 들어간 행사(분류)의 지출
+    const q = filters.q.toLowerCase();
+    const matchedCategories = (categories ?? []).filter((c) => c.name.toLowerCase().includes(q)).map((c) => c.id);
+    const conditions = [ilikeAny(["merchant", "items", "memo"], filters.q)];
+    if (matchedCategories.length > 0) conditions.push(`category_id.in.(${matchedCategories.join(",")})`);
+    query = query.or(conditions.join(","));
+  }
 
   const { data, error } = await query
     .order("spent_on", { ascending: false })
@@ -147,6 +156,17 @@ function FilterForm({ filters, terms, categories }: { filters: ExpenseFilters; t
   return (
     <Form action="/expenses" className="space-y-3 rounded-3xl border border-zinc-200/80 bg-white shadow-[0_10px_30px_-18px_rgb(70_56_147/0.35)] p-5 dark:border-zinc-800 dark:bg-zinc-900">
       <p className="font-semibold">걸러 보기</p>
+      <label className="block space-y-1">
+        <span className="text-sm text-zinc-500">검색</span>
+        <input
+          type="search"
+          name="q"
+          defaultValue={filters.q ?? ""}
+          maxLength={MAX_SEARCH}
+          placeholder="사용처, 품목, 행사 이름…"
+          className={fieldClass}
+        />
+      </label>
       {terms.length > 0 ? (
         <label className="block space-y-1">
           <span className="text-sm text-zinc-500">학생회</span>

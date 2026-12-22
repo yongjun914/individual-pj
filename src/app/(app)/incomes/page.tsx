@@ -10,6 +10,7 @@ import { requireUserId } from "@/lib/auth";
 import { formatShortDate, formatWon } from "@/lib/format";
 import { INCOME_METHOD_LABELS, type IncomeMethod } from "@/lib/income-input";
 import { getActiveMemberships } from "@/lib/memberships";
+import { MAX_SEARCH, cleanSearch, ilikeAny } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "수입 목록" };
@@ -55,6 +56,8 @@ async function IncomesContent({ searchParams }: { searchParams: PageProps<"/inco
   const from = typeof params.from === "string" && ISO_DATE.test(params.from) ? params.from : null;
   const to = typeof params.to === "string" && ISO_DATE.test(params.to) ? params.to : null;
   const source = typeof params.source === "string" && params.source.length <= 50 ? params.source : null;
+  // 검색어: 수입 항목·입금자·메모 중 하나라도 포함하면 보여 준다 (예: '학생회비')
+  const q = cleanSearch(params.q);
 
   let query = supabase
     .from("incomes")
@@ -64,6 +67,7 @@ async function IncomesContent({ searchParams }: { searchParams: PageProps<"/inco
   if (from) query = query.gte("received_on", from);
   if (to) query = query.lte("received_on", to);
   if (source) query = query.eq("source", source);
+  if (q) query = query.or(ilikeAny(["source", "payer", "memo"], q));
 
   const [{ data, error }, { data: allSources }] = await Promise.all([
     query
@@ -79,7 +83,7 @@ async function IncomesContent({ searchParams }: { searchParams: PageProps<"/inco
   const total = incomes.reduce((s, i) => s + i.amount, 0);
   const sources = [...new Set((allSources ?? []).map((s) => s.source as string))].sort();
   const canWrite = canAny(memberships, "incomes");
-  const filtered = Boolean(from || to || source);
+  const filtered = Boolean(from || to || source || q);
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -94,6 +98,17 @@ async function IncomesContent({ searchParams }: { searchParams: PageProps<"/inco
       )}
       <Form action="/incomes" className="space-y-3 rounded-3xl border border-zinc-200/80 bg-white shadow-[0_10px_30px_-18px_rgb(70_56_147/0.35)] p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <p className="font-semibold">걸러 보기</p>
+        <label className="block space-y-1">
+          <span className="text-sm text-zinc-500">검색</span>
+          <input
+            type="search"
+            name="q"
+            defaultValue={q ?? ""}
+            maxLength={MAX_SEARCH}
+            placeholder="학생회비, 입금자 이름…"
+            className={fieldClass}
+          />
+        </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block space-y-1">
             <span className="text-sm text-zinc-500">시작일</span>

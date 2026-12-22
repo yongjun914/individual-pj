@@ -61,6 +61,21 @@ async function TopBarWithUser() {
       : [{ count: 0 }, { count: 0 }];
   const pendingRequests = (roleRequests ?? 0) + (joinRequests ?? 0);
 
+  // 상단 '행사 관리' 메뉴에 마우스를 올리면 펼쳐질 행사 목록 (최근 시작일 순)
+  const termIds = memberships.map((m) => m.terms.id);
+  const { data: events } =
+    termIds.length > 0
+      ? await supabase
+          .from("events")
+          .select("id, name")
+          .in("term_id", termIds)
+          .is("deleted_at", null)
+          .order("starts_on", { ascending: false, nullsFirst: false })
+          .order("created_at", { ascending: false })
+          .limit(12)
+          .overrideTypes<{ id: string; name: string }[], { merge: false }>()
+      : { data: [] };
+
   const first = memberships[0];
   const user: NavUser = {
     name: profile?.display_name || "이름 없음",
@@ -72,6 +87,7 @@ async function TopBarWithUser() {
     canAudit: canAny(memberships, "audit"),
     canSettings: canAny(memberships, "settings"),
     brand: schoolBrand(first?.terms.organizations.school_name),
+    events: events ?? [],
   };
   return <TopBar user={user} />;
 }
