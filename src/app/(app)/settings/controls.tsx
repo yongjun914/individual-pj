@@ -139,7 +139,6 @@ export function TermNameForm({ termId, name }: { termId: string; name: string })
 
 export function InviteCreator({ termId }: { termId: string }) {
   const [isPending, startTransition] = useTransition();
-  const [role, setRole] = useState<MemberRole>("officer");
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -148,18 +147,6 @@ export function InviteCreator({ termId }: { termId: string }) {
     <div className="space-y-3">
       {error && <ErrorText>{error}</ErrorText>}
       <div className="flex gap-2">
-        <select
-          value={role}
-          onChange={(e) => setRole(e.target.value as MemberRole)}
-          aria-label="초대할 역할"
-          className={inputClass}
-        >
-          {ROLE_OPTIONS.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r]}(으)로 초대
-            </option>
-          ))}
-        </select>
         <button
           type="button"
           disabled={isPending}
@@ -168,19 +155,20 @@ export function InviteCreator({ termId }: { termId: string }) {
             setError(null);
             setCopied(false);
             startTransition(async () => {
-              const result = await createInvitation(termId, role);
+              // 직책은 링크를 받은 사람이 직접 고른다 (링크에는 기본값 '부원'만 담는다)
+              const result = await createInvitation(termId, "member");
               if (!result.ok) setError(result.error);
               else setLink(`${window.location.origin}/invite/${result.token}`);
             });
           }}
         >
-          {isPending ? "만드는 중…" : "링크 만들기"}
+          {isPending ? "만드는 중…" : "초대 링크 만들기"}
         </button>
       </div>
       {link && (
         <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm dark:border-blue-900 dark:bg-blue-950">
           <p className="text-blue-900 dark:text-blue-100">
-            {ROLE_LABELS[role]} 초대 링크예요. 7일 동안 여러 명이 쓸 수 있어요.
+            학생회 멤버 초대 링크예요. 받은 사람이 직책을 직접 골라 참여해요. 7일 동안 여러 명이 쓸 수 있어요.
           </p>
           <div className="flex gap-2">
             <code className="min-w-0 flex-1 break-all rounded-lg bg-white px-3 py-2 text-xs dark:bg-zinc-900">{link}</code>
@@ -222,7 +210,8 @@ export function InviteRow({
     <li className="space-y-1 py-2">
       <div className="flex items-center justify-between gap-3">
         <p>
-          <span className="font-medium">{ROLE_LABELS[role]}</span>
+          {/* 예전 역할별 링크는 역할을 보여 주고, 새 링크(부원 기본)는 '멤버 초대'로 */}
+          <span className="font-medium">{role === "member" ? "멤버 초대" : `${ROLE_LABELS[role]} 초대`}</span>
           <span className="text-zinc-500"> · {expiresLabel}까지</span>
         </p>
         <div className="flex shrink-0 gap-3">

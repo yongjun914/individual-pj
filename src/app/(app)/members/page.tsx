@@ -168,7 +168,7 @@ async function MembersContent({ searchParams }: { searchParams: PageProps<"/memb
         </div>
 
         <div className="space-y-6 lg:sticky lg:top-24">
-          <Card title="멤버 초대" description="역할을 골라 링크를 만들고 카톡 등으로 보내 주세요. 받은 사람이 카카오로 로그인하면 멤버가 돼요.">
+          <Card title="멤버 초대" description="링크를 만들어 카톡 등으로 보내 주세요. 받은 사람이 카카오로 로그인한 뒤 자기 직책을 골라 멤버가 돼요. 잘못 고른 직책은 아래 멤버 목록에서 고칠 수 있어요.">
             <InviteCreator termId={term.id} />
             {(invitations ?? []).length > 0 && (
               <div className="space-y-1">

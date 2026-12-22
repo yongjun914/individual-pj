@@ -105,6 +105,12 @@ check("관리자는 부원의 기능 권한을 해제", (await as(A, `select car
 check("부원은 자기 권한을 되돌릴 수 없음", (await as(B, `update public.memberships set revoked_permissions = '{}' where term_id = $1 and user_id = $2 returning id`, [term1, B])).rows.length === 0);
 check("B도 초대 목록은 못 봄(집행부원)", (await as(B, `select * from public.invitations`)).rows.length === 0);
 await expectError("잘못된 토큰 거부", () => as(C, `select public.accept_invitation('nope')`), /만료/);
+await expectError("직책을 고르는 초대 수락도 잘못된 토큰은 거부",
+  () => as(C, `select public.accept_invitation('nope', 'officer'::public.member_role, '기획부장')`), /만료/);
+await expectError("비로그인은 직책 고르는 초대 수락 불가", () => db.transaction(async (tx) => {
+  await tx.exec(`set local role anon;`);
+  return tx.query(`select public.accept_invitation($1, 'member'::public.member_role, '')`, [token]);
+}), /permission denied/);
 check("같은 학생회 프로필 조회(B→A)", (await as(B, `select * from public.profiles where id = $1`, [A])).rows.length === 1);
 check("외부인 프로필은 못 봄(C→A)", (await as(C, `select * from public.profiles where id = $1`, [A])).rows.length === 0);
 
@@ -668,6 +674,19 @@ await expectError("비로그인은 같은 이름 찾기 불가", () => db.transa
 }), /permission denied/);
 
 // --- 회원 탈퇴 (이 시점: A는 term2의 유일한 총무, B는 term2에서 나간 상태)
+// --- 초대받은 사람이 직책을 직접 고른다
+const E = "00000000-0000-0000-0000-00000000000e";
+await db.query(`insert into auth.users (id, raw_user_meta_data) values ($1, '{"name":"최총무"}')`, [E]);
+const tokenPick = (await as(A, `insert into public.invitations (term_id, role, created_by) values ($1, 'member', $2) returning token`, [term2, A])).rows[0].token;
+await as(E, `select public.accept_invitation($1, 'treasurer'::public.member_role, '  총무부장  ')`, [tokenPick]);
+const eMember = (await db.query(`select role::text, position from public.memberships where term_id = $1 and user_id = $2`, [term2, E])).rows[0];
+check("초대받은 사람이 고른 직책·부서 이름으로 들어감", eMember?.role === "treasurer" && eMember?.position === "총무부장");
+await as(E, `select public.accept_invitation($1, 'president'::public.member_role, '')`, [tokenPick]);
+check("이미 멤버면 다시 수락해도 직책이 바뀌지 않음",
+  (await db.query(`select role::text from public.memberships where term_id = $1 and user_id = $2`, [term2, E])).rows[0].role === "treasurer");
+await expectError("직책은 정해진 역할 중에서만",
+  () => as(E, `select public.accept_invitation($1, 'boss'::public.member_role, '')`, [tokenPick]), /invalid input value/);
+
 const D = "00000000-0000-0000-0000-00000000000d";
 await db.query(`insert into auth.users (id, raw_user_meta_data) values ($1, '{"name":"박혼자"}')`, [D]);
 await db.query(`insert into auth.identities (user_id, provider, provider_id) values ($1, 'kakao', 'k-d'), ($2, 'kakao', 'k-a')`, [D, A]);

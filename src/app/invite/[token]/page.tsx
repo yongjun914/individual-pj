@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { SubmitButton } from "@/components/submit-button";
-import { roleLabel } from "@/lib/roles";
+import { ROLE_LABELS, ROLE_OPTIONS, type MemberRole } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { termLabel } from "@/lib/terms";
 
@@ -51,20 +51,23 @@ async function InviteContent({ params, searchParams }: PageProps<"/invite/[token
     );
   }
 
+  // 예전 역할별 링크는 그 역할을 미리 골라 둔다 (새 링크는 '부원')
+  const defaultRole: MemberRole = ROLE_OPTIONS.includes(invite.role as MemberRole) ? (invite.role as MemberRole) : "member";
+
   return (
     <div className="space-y-6">
       <div className="space-y-2 text-center">
         <p className="text-sm text-zinc-500">{invite.school_name}</p>
         <h1 className="text-2xl font-semibold">{invite.organization_name}</h1>
         <p className="text-zinc-600 dark:text-zinc-400">
-          {termLabel(invite.term_name)} 멤버로, 역할은 <strong className="font-semibold">{roleLabel(invite.role)}</strong>
-          (으)로 초대받았어요.
+          {termLabel(invite.term_name)} 학생회 멤버로 초대받았어요.
+          {!invite.already_member && " 내 직책을 골라 참여해 주세요."}
         </p>
       </div>
 
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-          참여하지 못했습니다. 잠시 후 다시 시도해 주세요.
+          {error === "role" ? "직책을 골라 주세요." : "참여하지 못했습니다. 잠시 후 다시 시도해 주세요."}
         </p>
       )}
 
@@ -76,8 +79,33 @@ async function InviteContent({ params, searchParams }: PageProps<"/invite/[token
           이미 참여 중이에요 · 홈으로
         </Link>
       ) : (
-        <form action={acceptInvitation}>
+        <form action={acceptInvitation} className="space-y-5">
           <input type="hidden" name="token" value={token} />
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">내 직책</legend>
+            <div className="grid gap-2">
+              {ROLE_OPTIONS.map((r) => (
+                <label
+                  key={r}
+                  className="flex h-12 cursor-pointer items-center gap-3 rounded-xl border border-zinc-300 px-4 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50 has-[:checked]:font-medium has-[:checked]:text-blue-700 dark:border-zinc-700 dark:has-[:checked]:bg-blue-950 dark:has-[:checked]:text-blue-300"
+                >
+                  <input type="radio" name="role" value={r} defaultChecked={r === defaultRole} required className="h-4 w-4 accent-blue-600" />
+                  {ROLE_LABELS[r]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="block space-y-2">
+            <span className="text-sm font-medium">
+              부서·직책 이름 <span className="font-normal text-zinc-500">(선택)</span>
+            </span>
+            <input
+              name="position"
+              maxLength={50}
+              placeholder="예: 기획부장, 총무부 차장"
+              className="h-12 w-full rounded-xl border border-zinc-300 bg-white px-4 text-base outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 dark:border-zinc-700 dark:bg-zinc-900"
+            />
+          </label>
           <SubmitButton pendingText="참여하는 중…" className="btn-glow bg-blue-600 text-white hover:bg-blue-700">
             참여하기
           </SubmitButton>
