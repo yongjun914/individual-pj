@@ -224,9 +224,11 @@ export async function setParticipantFlag(participantId: string, flag: "paid" | "
   if (!UUID.test(participantId) || (flag !== "paid" && flag !== "attended")) return { error: "잘못된 요청입니다." };
   await requireUserId("/events");
   const supabase = await createClient();
+  // 납부 체크를 풀면 학생회 면제도 함께 푼다 (이제 참가비를 내야 하는 사람)
+  const changes = flag === "paid" && !value ? { paid: false, staff_exempt: false } : { [flag]: value };
   const { data, error } = await supabase
     .from("event_participants")
-    .update({ [flag]: value })
+    .update(changes)
     .eq("id", participantId)
     .select("id");
   if (error) console.error("체크 변경 실패", error);
@@ -249,9 +251,10 @@ export async function setParticipantsFlag(
 
   await requireUserId("/events");
   const supabase = await createClient();
+  const changes = flag === "paid" && !value ? { paid: false, staff_exempt: false } : { [flag]: value };
   const { data, error } = await supabase
     .from("event_participants")
-    .update({ [flag]: value })
+    .update(changes)
     .eq("event_id", eventId)
     .in("id", ids)
     .select("id");
@@ -295,7 +298,8 @@ export type ImportRowInput = {
   attended?: boolean;
 };
 
-export type ImportOptions = { allPaid?: boolean; allAttended?: boolean };
+/** staffExempt: 학생회 멤버라 참가비 면제 (납부로 체크하고 '학생회 면제'로 표시) */
+export type ImportOptions = { allPaid?: boolean; allAttended?: boolean; staffExempt?: boolean };
 
 /**
  * 붙여 넣은 명단을 한꺼번에 추가 (최대 1000명).
@@ -327,8 +331,9 @@ export async function importParticipants(
       checked.map((c, i) => ({
         event_id: eventId,
         ...(c.ok ? c.row : {}),
-        paid: Boolean(options.allPaid || rows[i].paid),
+        paid: Boolean(options.allPaid || options.staffExempt || rows[i].paid),
         attended: Boolean(options.allAttended || rows[i].attended),
+        staff_exempt: Boolean(options.staffExempt),
         created_by: userId,
       })),
     )
@@ -338,6 +343,7 @@ export async function importParticipants(
     return { ok: false, error: NO_PERMISSION };
   }
   refresh();
+  // exempt: 학회비 납부자라 면제된 사람 (학생회 면제는 요청한 대로라 따로 세지 않는다)
   return { ok: true, added: data?.length ?? 0, exempt: (data ?? []).filter((r) => r.dues_exempt).length };
 }
 
@@ -365,12 +371,18 @@ export async function recordFeeIncome(eventId: string): Promise<{ ok: true; amou
 
   const { data: participants } = await supabase
     .from("event_participants")
-    .select("paid, fields, dues_exempt, paid_income_id")
+    .select("paid, fields, dues_exempt, staff_exempt, paid_income_id")
     .eq("event_id", eventId);
   const totals = paidTotal(
     event.kind as EventKind,
     Number(event.fee),
-    (participants ?? []) as { paid: boolean; fields: Record<string, unknown>; dues_exempt: boolean; paid_income_id: string | null }[],
+    (participants ?? []) as {
+      paid: boolean;
+      fields: Record<string, unknown>;
+      dues_exempt: boolean;
+      staff_exempt: boolean;
+      paid_income_id: string | null;
+    }[],
   );
   const count = totals.manualCount;
   const amount = totals.manualAmount;

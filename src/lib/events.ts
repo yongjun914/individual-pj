@@ -96,7 +96,12 @@ export function jacketSummary(rows: JacketRow[]) {
   return { sizes, total };
 }
 
-type PaidRow = JacketRow & { dues_exempt?: boolean; paid_income_id?: string | null };
+type PaidRow = JacketRow & { dues_exempt?: boolean; staff_exempt?: boolean; paid_income_id?: string | null };
+
+/** 참가비를 내지 않아도 되는 사람 (학회비 납부자 또는 학생회 멤버) */
+export function isFeeExempt(r: { dues_exempt?: boolean; staff_exempt?: boolean }) {
+  return Boolean(r.dues_exempt || r.staff_exempt);
+}
 
 /** 한 사람이 낼 금액: 과잠은 수량 × 참가비, 그 외는 참가비 */
 function dueOf(kind: EventKind, fee: number, rows: JacketRow[]) {
@@ -104,14 +109,14 @@ function dueOf(kind: EventKind, fee: number, rows: JacketRow[]) {
 }
 
 /**
- * 참가비 납부 합계 (학회비 면제자는 돈을 내지 않으니 뺀다).
+ * 참가비 납부 합계 (면제자는 돈을 내지 않으니 뺀다).
  *   count·amount: 참가비를 낸 사람과 금액
  *   deposit*: 그중 입금 문자로 확인된 것 (이미 수입에 한 건씩 기록돼 있다)
  *   manual*: 그 밖에 손으로 체크한 것 (현금 등, '별도 납입' 수입으로 한 번에 기록할 몫)
- *   exemptCount: 학회비 납부자라 면제된 사람
+ *   exemptCount: 면제된 사람 (duesExemptCount 학회비 납부자 + staffExemptCount 학생회 멤버)
  */
 export function paidTotal(kind: EventKind, fee: number, rows: PaidRow[]) {
-  const paid = rows.filter((r) => r.paid && !r.dues_exempt);
+  const paid = rows.filter((r) => r.paid && !isFeeExempt(r));
   const deposit = paid.filter((r) => r.paid_income_id);
   const manual = paid.filter((r) => !r.paid_income_id);
   return {
@@ -121,6 +126,8 @@ export function paidTotal(kind: EventKind, fee: number, rows: PaidRow[]) {
     depositAmount: dueOf(kind, fee, deposit),
     manualCount: manual.length,
     manualAmount: dueOf(kind, fee, manual),
-    exemptCount: rows.filter((r) => r.dues_exempt).length,
+    exemptCount: rows.filter(isFeeExempt).length,
+    duesExemptCount: rows.filter((r) => r.dues_exempt).length,
+    staffExemptCount: rows.filter((r) => r.staff_exempt && !r.dues_exempt).length,
   };
 }

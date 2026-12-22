@@ -35,6 +35,8 @@ export type Participant = {
   memo: string;
   /** 학회비 납부자라 참가비 면제 (납부로 체크됨) */
   dues_exempt: boolean;
+  /** 학생회 멤버라 참가비 면제 (납부로 체크됨) */
+  staff_exempt: boolean;
   /** 입금 문자로 확인된 납부 */
   paid_income_id: string | null;
   /** 행사에서 추가한 체크 항목 값 {"티셔츠 수령": true} */
@@ -632,6 +634,8 @@ function RosterRowView({
           />
           {p.dues_exempt ? (
             <span className="block whitespace-nowrap text-xs text-green-700 dark:text-green-300">학회비 면제</span>
+          ) : p.staff_exempt ? (
+            <span className="block whitespace-nowrap text-xs text-green-700 dark:text-green-300">학생회 면제</span>
           ) : p.paid_income_id ? (
             <span className="block whitespace-nowrap text-xs text-blue-700 dark:text-blue-300">입금 확인</span>
           ) : null}
@@ -1002,7 +1006,7 @@ export function ExportRoster({
             p.student_no,
             p.grade ?? "",
             ...extraFields.map((f) => p.fields[f] ?? ""),
-            ...(showPaid ? [p.paid ? (p.dues_exempt ? "O(학회비)" : "O") : ""] : []),
+            ...(showPaid ? [p.paid ? (p.dues_exempt ? "O(학회비)" : p.staff_exempt ? "O(학생회)" : "O") : ""] : []),
             ...(showAttended ? [p.attended ? "O" : ""] : []),
             ...checkColumns.map((c) => (p.checks?.[c] ? "O" : "")),
             p.memo,

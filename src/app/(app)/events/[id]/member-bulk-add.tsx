@@ -27,6 +27,8 @@ export function MemberBulkAdd({ eventId, members }: { eventId: string; members: 
   const [rows, setRows] = useState<Row[]>(() => members.map((m) => ({ ...m, checked: !m.alreadyIn })));
   const [allAttended, setAllAttended] = useState(false);
   const [allPaid, setAllPaid] = useState(false);
+  // 학생회 멤버는 기본으로 참가비 면제
+  const [staffExempt, setStaffExempt] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ added: number; exempt: number } | null>(null);
 
@@ -100,13 +102,22 @@ export function MemberBulkAdd({ eventId, members }: { eventId: string; members: 
       <fieldset className="space-y-1 text-sm">
         <legend className="sr-only">추가할 때 체크</legend>
         <label className="flex items-center gap-2">
+          <input type="checkbox" checked={staffExempt} onChange={(e) => setStaffExempt(e.target.checked)} className="h-5 w-5 accent-blue-600" />
+          <span>
+            학생회 멤버는 <strong>참가비 면제</strong>
+            <span className="block text-xs text-zinc-500">납부로 체크되고 &lsquo;학생회 면제&rsquo;로 표시돼요. 참가비 수입 합계에는 들어가지 않아요.</span>
+          </span>
+        </label>
+        <label className="flex items-center gap-2">
           <input type="checkbox" checked={allAttended} onChange={(e) => setAllAttended(e.target.checked)} className="h-5 w-5 accent-blue-600" />
           모두 <strong>참석</strong>으로 체크
         </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={allPaid} onChange={(e) => setAllPaid(e.target.checked)} className="h-5 w-5 accent-blue-600" />
-          모두 <strong>납부</strong>로 체크
-        </label>
+        {!staffExempt && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={allPaid} onChange={(e) => setAllPaid(e.target.checked)} className="h-5 w-5 accent-blue-600" />
+            모두 <strong>납부</strong>로 체크
+          </label>
+        )}
       </fieldset>
 
       {error && (
@@ -117,7 +128,9 @@ export function MemberBulkAdd({ eventId, members }: { eventId: string; members: 
       {done && (
         <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800 dark:bg-green-950 dark:text-green-200">
           {done.added}명을 명단에 넣었어요.
-          {done.exempt > 0 && ` 그중 ${done.exempt}명은 학회비 납부자라 납부로 체크했어요.`}
+          {staffExempt
+            ? " 모두 학생회 면제(납부)로 체크했어요."
+            : done.exempt > 0 && ` 그중 ${done.exempt}명은 학회비 납부자라 납부로 체크했어요.`}
         </p>
       )}
 
@@ -139,7 +152,7 @@ export function MemberBulkAdd({ eventId, members }: { eventId: string; members: 
                 grade: r.grade ? Number(r.grade) : null,
                 fields: {},
               })),
-              { allAttended, allPaid },
+              { allAttended, allPaid: !staffExempt && allPaid, staffExempt },
             );
             if (!result.ok) {
               setError(result.error);

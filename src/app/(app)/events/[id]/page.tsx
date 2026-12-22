@@ -12,6 +12,7 @@ import {
   EVENT_KIND_LABELS,
   EVENT_STATUS_LABELS,
   eventStatus,
+  isFeeExempt,
   jacketSummary,
   paidTotal,
   type EventKind,
@@ -104,7 +105,7 @@ async function EventContent({
     supabase.from("memberships").select("role, revoked_permissions").eq("term_id", event.term_id).eq("user_id", userId).maybeSingle(),
     supabase
       .from("event_participants")
-      .select("id, name, student_no, grade, paid, attended, fields, memo, dues_exempt, paid_income_id, checks")
+      .select("id, name, student_no, grade, paid, attended, fields, memo, dues_exempt, staff_exempt, paid_income_id, checks")
       .eq("event_id", id)
       .order("created_at")
       .overrideTypes<Participant[], { merge: false }>(),
@@ -367,7 +368,7 @@ async function MoneyTab({
     receivedOn: d.received_on,
   }));
   const unpaid = participants
-    .filter((p) => !p.paid && !p.dues_exempt)
+    .filter((p) => !p.paid && !isFeeExempt(p))
     .map((p) => ({ id: p.id, label: `${p.name} (${p.student_no})` }));
 
   return (
@@ -389,10 +390,18 @@ async function MoneyTab({
               <dt className="text-zinc-500">└ 직접 체크 ({paid.manualCount}명, 현금 등)</dt>
               <dd className="tabular-nums">{formatWon(paid.manualAmount)}</dd>
             </div>
-            {paid.exemptCount > 0 && (
+            {paid.duesExemptCount > 0 && (
               <div className="flex justify-between pl-3 text-sm">
                 <dt className="text-zinc-500">└ 학회비 면제</dt>
-                <dd className="tabular-nums">{paid.exemptCount}명</dd>
+                <dd className="tabular-nums">{paid.duesExemptCount}명</dd>
+              </div>
+            )}
+            {paid.staffExemptCount > 0 && (
+              <div className="flex justify-between pl-3 text-sm">
+                <dt className="text-zinc-500">└ 학생회 멤버 면제</dt>
+                <dd className="tabular-nums">
+                  {paid.staffExemptCount}명 ({formatWon(paid.staffExemptCount * Number(event.fee))} 상당)
+                </dd>
               </div>
             )}
             <div className="flex justify-between">

@@ -536,6 +536,21 @@ check("거래내역으로 가져온 입금도 이름·금액이 맞으면 납부
 const incUnlinked = await importDeposit("모르는사람", 40000);
 check("가져온 미연결 입금도 '입금 확인 필요'에 나옴",
   (await as(A, `select income_id from public.event_unmatched_deposits($1)`, [evC])).rows.some((r) => r.income_id === incUnlinked));
+const pKim23 = (await db.query(`select id from public.event_participants where event_id = $1 and name = '김납부' and student_no = '23'`, [evC])).rows[0].id;
+await as(A, `select public.assign_deposit($1, $2)`, [incUnlinked, pKim23]);
+check("가져온 입금도 직접 연결 가능",
+  (await db.query(`select paid_income_id from public.event_participants where id = $1`, [pKim23])).rows[0].paid_income_id === incUnlinked);
+const cashInc = await importDeposit("현금낸사람", 20000, "기타", "cash");
+await expectError("현금 수입은 입금 연결 불가", () => as(A, `select public.assign_deposit($1, $2)`, [cashInc, pKim23]), /계좌 입금/);
+
+// 학생회 멤버 참가비 면제: 납부로 체크되고, 같은 이름·금액 입금이 와도 연결하지 않음
+await as(A, `insert into public.event_participants (event_id, name, student_no, paid, staff_exempt) values ($1, '집행부원', '22', true, true)`, [evC]);
+await as(A, `insert into public.event_participants (event_id, name, student_no) values ($1, '일반학생', '22')`, [evC]);
+check("새 참가자는 기본으로 학생회 면제 아님",
+  (await db.query(`select staff_exempt from public.event_participants where event_id = $1 and name = '일반학생'`, [evC])).rows[0].staff_exempt === false);
+const incStaff = await importDeposit("집행부원", 20000);
+check("학생회 면제자에게는 입금을 연결하지 않음",
+  (await db.query(`select count(*)::int as n from public.event_participants where paid_income_id = $1`, [incStaff])).rows[0].n === 0);
 
 const evJ = (await as(A, `insert into public.events (term_id, kind, name, fee, created_by) values ($1, 'jacket', '과잠', 30000, $2) returning id`, [term2, A])).rows[0].id;
 await as(A, `insert into public.event_participants (event_id, name, student_no, fields) values ($1, '정과잠', '23', '{"수량":"2벌"}')`, [evJ]);
