@@ -10,6 +10,7 @@ import { formatDateTime, formatWon } from "@/lib/format";
 import { getActiveMemberships, type ActiveMembership } from "@/lib/memberships";
 import { createClient } from "@/lib/supabase/server";
 
+import { SetupGuide } from "./setup-guide";
 import { IssueTokenForm, RevokeTokenButton } from "./token-controls";
 
 export const metadata: Metadata = { title: "결제 문자 연동" };
@@ -211,42 +212,5 @@ function EventItem({ event: e }: { event: EventRow }) {
         </details>
       </div>
     </li>
-  );
-}
-
-function SetupGuide() {
-  return (
-    <section className="space-y-3 rounded-2xl bg-zinc-100 p-4 text-sm dark:bg-zinc-900">
-      <h2 className="font-medium">폰 설정 방법</h2>
-      <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-        카드사마다 메시지(SMS)로 결제 내역을 받을 경우 약 300원 정도의 요금이 발생할 수 있습니다.
-      </p>
-      <div className="space-y-1">
-        <h3 className="font-medium">아이폰 (단축어 앱)</h3>
-        <ol className="list-decimal space-y-1 pl-5 text-zinc-700 dark:text-zinc-300">
-          <li>단축어 앱 → 자동화 → 새로운 자동화 → &lsquo;메시지&rsquo;를 골라요.</li>
-          <li>보낸 사람에 카드사 번호를 넣거나, &lsquo;메시지에 포함&rsquo;에 &lsquo;승인&rsquo;을 넣어요. &lsquo;즉시 실행&rsquo;을 켜요.</li>
-          <li>동작 &lsquo;URL의 콘텐츠 가져오기&rsquo;를 추가하고 URL에 웹훅 주소를 넣어요.</li>
-          <li>방법은 POST, 헤더에 Authorization과 발급받은 값을 넣어요.</li>
-          <li>요청 본문은 JSON, 키 text의 값으로 &lsquo;단축어 입력(메시지 내용)&rsquo;을 골라요.</li>
-        </ol>
-        <p className="text-zinc-500">
-          아이폰은 카드사 앱 알림은 읽을 수 없어요. 카드사에서 결제 문자(SMS) 알림을 켜 두세요.
-        </p>
-      </div>
-      <div className="space-y-1">
-        <h3 className="font-medium">안드로이드 (MacroDroid 앱)</h3>
-        <ol className="list-decimal space-y-1 pl-5 text-zinc-700 dark:text-zinc-300">
-          <li>새 매크로 → 트리거 &lsquo;SMS 수신&rsquo;(카드사 앱 알림이면 &lsquo;알림&rsquo;)을 골라요.</li>
-          <li>동작 &lsquo;HTTP 요청&rsquo;을 추가하고 방법 POST, URL에 웹훅 주소를 넣어요.</li>
-          <li>헤더에 Authorization과 발급받은 값을 넣어요.</li>
-          <li>본문은 {"{\"text\": \"…\"}"} 형식으로, … 자리에 문자(알림) 내용 변수를 넣어요.</li>
-        </ol>
-      </div>
-      <p className="text-zinc-500">
-        설정 후 카드를 한 번 써 보고, 위 &lsquo;최근 받은 문자&rsquo;에 나오는지 확인해 주세요. 해석하지 못한 문자도
-        여기에 남아요.
-      </p>
-    </section>
   );
 }
