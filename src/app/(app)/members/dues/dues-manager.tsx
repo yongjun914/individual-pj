@@ -34,6 +34,11 @@ export function DuesPaste({ termId }: { termId: string }) {
   const [studentNo, setStudentNo] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // 구글폼처럼 '납부 여부' 칸이 있으면 냈다고 답한 사람만 넣는다
+  const hasPaidColumn = Boolean(preview?.rows.some((r) => r.paid !== undefined));
+  const toAdd = preview ? preview.rows.filter((r) => !hasPaidColumn || r.paid) : [];
+  const unpaid = preview && hasPaidColumn ? preview.rows.filter((r) => !r.paid) : [];
+
   function add(people: { name: string; student_no: string }[], onDone: () => void) {
     setMessage(null);
     startTransition(async () => {
@@ -81,7 +86,10 @@ export function DuesPaste({ termId }: { termId: string }) {
       </form>
 
       <div className="space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-        <p className="text-sm font-medium">여러 명 붙여 넣기</p>
+        <p className="text-sm font-medium">여러 명 붙여 넣기 (구글폼 응답 시트 그대로 가능)</p>
+        <p className="text-xs text-zinc-500">
+          구글폼 응답 시트에서 머리글 줄부터 복사해 붙이세요. &lsquo;학회비 납부 여부&rsquo; 같은 칸이 있으면 냈다고 답한 사람만 넣어요.
+        </p>
         <textarea
           value={text}
           onChange={(e) => {
@@ -97,14 +105,14 @@ export function DuesPaste({ termId }: { termId: string }) {
           <button type="button" disabled={!text.trim()} onClick={() => setPreview(parseRoster(text, []))} className={secondaryButton}>
             미리 보기
           </button>
-          {preview && preview.rows.length > 0 && (
+          {toAdd.length > 0 && (
             <button
               type="button"
               disabled={isPending}
               className={primaryButton}
               onClick={() =>
                 add(
-                  preview.rows.map((r) => ({ name: r.name, student_no: r.student_no })),
+                  toAdd.map((r) => ({ name: r.name, student_no: r.student_no })),
                   () => {
                     setText("");
                     setPreview(null);
@@ -112,7 +120,7 @@ export function DuesPaste({ termId }: { termId: string }) {
                 )
               }
             >
-              {isPending ? "넣는 중…" : `${preview.rows.length}명 넣기`}
+              {isPending ? "넣는 중…" : `납부자 ${toAdd.length}명 넣기`}
             </button>
           )}
         </div>
@@ -120,8 +128,20 @@ export function DuesPaste({ termId }: { termId: string }) {
           <div className="space-y-1 text-sm">
             <p>
               읽은 사람 <strong>{preview.rows.length}명</strong>
+              {hasPaidColumn && (
+                <>
+                  {" "}
+                  · 냈다고 답한 사람 <strong>{toAdd.length}명</strong> · 안 냈다고 답한 사람 {unpaid.length}명(넣지 않음)
+                </>
+              )}
               {preview.errors.length > 0 && <span className="text-amber-700 dark:text-amber-300"> · 넣지 않는 줄 {preview.errors.length}개</span>}
             </p>
+            {unpaid.length > 0 && (
+              <details className="text-zinc-500">
+                <summary className="cursor-pointer">안 냈다고 답한 사람 보기</summary>
+                <p className="mt-1">{unpaid.map((r) => `${r.name}(${r.student_no})`).join(", ")}</p>
+              </details>
+            )}
             {preview.errors.length > 0 && (
               <ul className="space-y-0.5 text-amber-800 dark:text-amber-200">
                 {preview.errors.slice(0, 10).map((e) => (

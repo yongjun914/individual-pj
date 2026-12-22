@@ -132,3 +132,31 @@ describe("붙여 넣기의 납부·참석 칸", () => {
     for (const v of ["", "X", "아니요", "미납", "불참", "-"]) assert.equal(isYes(v), false, v);
   });
 });
+
+describe("학회비 납부 조사 구글폼 붙여 넣기", () => {
+  const sheet = [
+    "타임스탬프\t이름을 적어 주세요\t학번\t학회비를 납부하셨나요?",
+    "2027. 3. 2 오후 1:00:00\t홍길동\t24\t네, 납부했어요",
+    "2027. 3. 2 오후 1:01:00\t김학생\t23\t아니요",
+    "2027. 3. 2 오후 1:02:00\t이희석\t23\t냈습니다",
+    "2027. 3. 2 오후 1:03:00\t박미납\t25\t아직 안 냈어요",
+  ].join("\n");
+  const { rows } = parseRoster(sheet, []);
+
+  test("긴 질문 제목도 납부 칸으로 찾는다", () => {
+    assert.equal(rows.length, 4);
+    assert.ok(rows.every((r) => r.paid !== undefined));
+  });
+
+  test("냈다고 답한 사람만 납부", () => {
+    assert.deepEqual(
+      rows.filter((r) => r.paid).map((r) => r.name),
+      ["홍길동", "이희석"],
+    );
+  });
+
+  test("부정 답변은 미납", () => {
+    for (const v of ["안 냈어요", "아직 안 했어요", "납부 안 함", "못 냈어요", "아니요, 안 냈습니다"]) assert.equal(isYes(v), false, v);
+    for (const v of ["냈어요", "납부했습니다", "네 입금했어요"]) assert.equal(isYes(v), true, v);
+  });
+});

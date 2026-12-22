@@ -12,15 +12,15 @@ import { termOrgLabel } from "@/lib/terms";
 
 import { DuesList, DuesPaste } from "./dues-manager";
 
-export const metadata: Metadata = { title: "학회비 납부자 명단" };
+export const metadata: Metadata = { title: "학회비 납부 관리" };
 
-export default function DuesPage({ searchParams }: PageProps<"/events/dues">) {
+export default function DuesPage({ searchParams }: PageProps<"/members/dues">) {
   return (
     <Page>
       <PageHeader
-        title="학회비 납부자 명단"
+        title="학회비 납부 관리"
         description="학회비를 낸 사람을 넣어 두면, 행사 명단에 같은 이름·학번이 들어올 때 자동으로 '납부'에 체크되고 '학회비 면제'로 표시돼요. 이 사람들은 참가비를 따로 내지 않아도 돼요."
-        back={{ href: "/events", label: "행사 목록" }}
+        back={{ href: "/members", label: "학생회원 관리" }}
       />
       <Suspense fallback={<p className="text-zinc-500">불러오는 중…</p>}>
         <DuesContent searchParams={searchParams} />
@@ -29,9 +29,9 @@ export default function DuesPage({ searchParams }: PageProps<"/events/dues">) {
   );
 }
 
-async function DuesContent({ searchParams }: { searchParams: PageProps<"/events/dues">["searchParams"] }) {
+async function DuesContent({ searchParams }: { searchParams: PageProps<"/members/dues">["searchParams"] }) {
   const { org: orgParam } = await searchParams;
-  const userId = await requireUserId("/events/dues");
+  const userId = await requireUserId("/members/dues");
   const supabase = await createClient();
   const memberships = await getActiveMemberships(supabase, userId);
   if (memberships.length === 0) redirect("/onboarding");
@@ -51,7 +51,7 @@ async function DuesContent({ searchParams }: { searchParams: PageProps<"/events/
 
   return (
     <>
-      <OrgPicker memberships={memberships} currentOrgId={term.organizations.id} basePath="/events/dues" />
+      <OrgPicker memberships={memberships} currentOrgId={term.organizations.id} basePath="/members/dues" />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <Card title={`납부자 ${list.length}명`} description={termOrgLabel(term.name, term.organizations.name)}>
           <DuesList payers={list} canEdit={canEdit} />

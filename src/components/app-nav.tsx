@@ -42,6 +42,10 @@ const SUB_LINKS: Record<string, SubLink[]> = {
     { href: "/settings", label: "학생회 설정" },
     { href: "/settings/payments", label: "결제 문자 연동" },
   ],
+  "/members": [
+    { href: "/members", label: "학생회원 관리" },
+    { href: "/members/dues", label: "학회비 납부 관리" },
+  ],
 };
 
 /** 하위 메뉴 (행사 관리는 만든 행사 목록, 행사가 없으면 빈 목록) */

@@ -92,8 +92,8 @@ async function EventsContent({ searchParams }: { searchParams: PageProps<"/event
     <>
       <div className="-mt-2 flex flex-wrap gap-2">
         {canCreate && <ButtonLink href="/events/new">+ 새 행사</ButtonLink>}
-        <ButtonLink href="/events/dues" variant="secondary">
-          학회비 납부자 명단
+        <ButtonLink href="/members/dues" variant="secondary">
+          학회비 납부 관리
         </ButtonLink>
       </div>
 

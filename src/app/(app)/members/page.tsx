@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { OrgPicker } from "@/components/org-picker";
-import { Card, Page, PageHeader } from "@/components/page";
+import { ButtonLink, Card, Page, PageHeader } from "@/components/page";
 import { requireUserId } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { getActiveMemberships } from "@/lib/memberships";
@@ -39,6 +39,11 @@ export default function MembersPage({ searchParams }: PageProps<"/members">) {
         title="학생회원 관리"
         description="앱을 쓰는 집행부(학회장·부학회장·부장·차장·부원)를 초대하고, 역할·부서/직책과 기능 권한을 정해요. 모든 멤버는 기본으로 모든 기능을 쓸 수 있고, 여기서 기능별로 해제할 수 있어요."
       />
+      <div className="-mt-2">
+        <ButtonLink href="/members/dues" variant="secondary">
+          학회비 납부 관리 →
+        </ButtonLink>
+      </div>
       <Suspense fallback={<p className="text-zinc-500">불러오는 중…</p>}>
         <MembersContent searchParams={searchParams} />
       </Suspense>

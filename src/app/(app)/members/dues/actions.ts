@@ -33,7 +33,7 @@ export async function addDuesPayers(termId: string, people: { name: string; stud
     rows.push({ term_id: termId, name, student_no: studentNo });
   }
 
-  await requireUserId("/events/dues");
+  await requireUserId("/members/dues");
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("dues_payers")
@@ -51,7 +51,7 @@ export async function addDuesPayers(termId: string, people: { name: string; stud
 /** 납부자에서 빼면, 학회비로 면제 처리됐던 행사 납부도 되돌아간다 */
 export async function removeDuesPayer(id: string): Promise<{ error: string } | null> {
   if (!UUID.test(id)) return { error: "잘못된 요청입니다." };
-  await requireUserId("/events/dues");
+  await requireUserId("/members/dues");
   const supabase = await createClient();
   const { data, error } = await supabase.from("dues_payers").delete().eq("id", id).select("id");
   if (error) console.error("학회비 납부자 삭제 실패", error);

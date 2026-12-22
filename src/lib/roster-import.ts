@@ -25,6 +25,8 @@ const NAME_HEADERS = /^(이름|성명|성함|name)$/i;
 const STUDENT_HEADERS = /^(학번|입학년도|입학\s*연도|student\s*(no|id))$/i;
 const GRADE_HEADERS = /^(학년|grade)$/i;
 const PAID_HEADERS = /^(납부|입금|회비|참가비)(\s*(여부|확인|완료|상태))?$/;
+/** 구글폼 질문처럼 긴 납부 칸 제목: "학회비 납부 여부", "학회비를 납부하셨나요" 등 */
+const DUES_PAID_HEADER = (h: string) => /(학회비|회비|참가비)/.test(h) && /(납부|입금|냈|내셨|여부)/.test(h);
 const ATTEND_HEADERS = /^(참석|출석|참여)(\s*(여부|확인|상태))?$/;
 const IGNORE_HEADERS = /^(타임스탬프|timestamp|이메일 주소|email address)$/i;
 
@@ -52,7 +54,11 @@ export function isYes(value: string | undefined) {
   const v = (value ?? "").trim().toLowerCase().replace(/\s+/g, "");
   if (!v) return false;
   if (/^(x|×|n|no|아니요|아니오|미납|불참|미참석|false|0|-)$/.test(v)) return false;
-  return /^(o|○|◯|●|y|yes|예|네|ㅇ|ㅇㅇ|true|1|v|✓|✔|☑|✅)$/.test(v) || /(완료|했음|함$|참석|납부|입금)/.test(v);
+  // "안 냈어요", "아직 안 했어요", "납부 안 함", "못 냈어요" 같은 부정 답변
+  if (/(아니|안냈|못냈|안했|안함|미납|아직|불참|미참석|안\S*납부)/.test(v)) return false;
+  return (
+    /^(o|○|◯|●|y|yes|예|네|ㅇ|ㅇㅇ|true|1|v|✓|✔|☑|✅)$/.test(v) || /(완료|했음|함$|참석|납부|입금|냈|했어|했습니다)/.test(v)
+  );
 }
 
 function splitLine(line: string) {
@@ -80,6 +86,7 @@ export function parseRoster(text: string, extraFields: string[]): { rows: Roster
     const gradeIdx = find(GRADE_HEADERS);
     col = { name: find(NAME_HEADERS), student: find(STUDENT_HEADERS), grade: gradeIdx >= 0 ? gradeIdx : null };
     paidCol = find(PAID_HEADERS);
+    if (paidCol < 0) paidCol = firstCells.findIndex((c, i) => i !== col.name && i !== col.student && DUES_PAID_HEADER(c));
     attendCol = find(ATTEND_HEADERS);
     for (const field of extraFields) {
       const re = FIELD_SYNONYMS[field];
