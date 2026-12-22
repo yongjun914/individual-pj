@@ -25,7 +25,8 @@ export type NavUser = {
 };
 
 type NavItem = { href: string; label: string; need?: "audit" | "settings" | "admin" };
-type SubLink = { href: string; label: string };
+/** divider: 위 항목들과 구분선으로 나눈다 */
+type SubLink = { href: string; label: string; divider?: boolean };
 
 /** 메뉴에 마우스를 올리면 아래로 펼쳐지는 하위 메뉴. 없는 메뉴는 펼치지 않는다. */
 const SUB_LINKS: Record<string, SubLink[]> = {
@@ -48,9 +49,15 @@ const SUB_LINKS: Record<string, SubLink[]> = {
   ],
 };
 
-/** 하위 메뉴 (행사 관리는 만든 행사 목록, 행사가 없으면 빈 목록) */
+/** 하위 메뉴 (행사 관리는 만든 행사 목록 + 학회비 납부 관리) */
 function subLinksFor(href: string, user: NavUser | null): SubLink[] | null {
-  if (href === "/events") return (user?.events ?? []).map((e) => ({ href: `/events/${e.id}`, label: e.name }));
+  if (href === "/events") {
+    return [
+      ...(user?.events ?? []).map((e) => ({ href: `/events/${e.id}`, label: e.name })),
+      // 학회장·부학회장이 아니어도(총무 등) 메뉴에서 찾을 수 있게
+      { href: "/members/dues", label: "학회비 납부 관리", divider: true },
+    ];
+  }
   return SUB_LINKS[href] ?? null;
 }
 
@@ -202,8 +209,11 @@ export function TopBar({ user }: { user: NavUser | null }) {
           <div className="mx-auto min-h-24 max-w-6xl py-4">
             {hoverLinks.length > 0 && (
               <ul className="flex w-max flex-col gap-1" style={{ marginLeft: hover.left }}>
-                {hoverLinks.map((link) => (
-                  <li key={link.href}>
+                {hoverLinks.map((link, i) => (
+                  <li
+                    key={link.href}
+                    className={link.divider && i > 0 ? "mt-1 border-t border-zinc-200 pt-1 dark:border-zinc-800" : undefined}
+                  >
                     <Link
                       href={link.href}
                       onClick={() => setHover(null)}

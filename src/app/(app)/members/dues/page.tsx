@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -7,6 +8,7 @@ import { Card, Page, PageHeader } from "@/components/page";
 import { requireUserId } from "@/lib/auth";
 import { getActiveMemberships } from "@/lib/memberships";
 import { can } from "@/lib/permissions";
+import { isManagerRole } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { termOrgLabel } from "@/lib/terms";
 
@@ -20,7 +22,6 @@ export default function DuesPage({ searchParams }: PageProps<"/members/dues">) {
       <PageHeader
         title="학회비 납부 관리"
         description="학회비를 낸 사람을 넣어 두면, 행사 명단에 같은 이름·학번이 들어올 때 자동으로 '납부'에 체크되고 '학회비 면제'로 표시돼요. 이 사람들은 참가비를 따로 내지 않아도 돼요."
-        back={{ href: "/members", label: "학생회원 관리" }}
       />
       <Suspense fallback={<p className="text-zinc-500">불러오는 중…</p>}>
         <DuesContent searchParams={searchParams} />
@@ -49,8 +50,14 @@ async function DuesContent({ searchParams }: { searchParams: PageProps<"/members
 
   const list = (payers ?? []).map((p) => ({ id: p.id as string, name: p.name as string, studentNo: p.student_no as string }));
 
+  // 학생회원 관리는 학회장·부학회장만 보므로, 그 밖의 사람은 행사 관리로 돌아가게 한다
+  const back = isManagerRole(current.role) ? { href: "/members", label: "학생회원 관리" } : { href: "/events", label: "행사 관리" };
+
   return (
     <>
+      <Link href={back.href} className="-mt-2 text-sm text-zinc-500 underline-offset-4 hover:underline">
+        ← {back.label}
+      </Link>
       <OrgPicker memberships={memberships} currentOrgId={term.organizations.id} basePath="/members/dues" />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <Card title={`납부자 ${list.length}명`} description={termOrgLabel(term.name, term.organizations.name)}>
