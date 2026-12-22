@@ -1,0 +1,24 @@
+# Supabase 무료 플랜은 7일 동안 사용이 없으면 프로젝트를 자동으로 멈춘다.
+# 3일마다 DB에 가벼운 조회를 한 번 보내 멈추지 않게 한다.
+# (공개 키만 쓴다: 브라우저에도 그대로 노출되는 publishable 키이고, RLS 때문에 데이터는 보이지 않는다)
+name: Supabase 깨우기
+
+on:
+  schedule:
+    - cron: "0 0 */3 * *" # 3일마다 09:00 (한국 시간)
+  workflow_dispatch: # GitHub Actions 탭에서 직접 실행 가능
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: DB 조회 보내기
+        env:
+          SUPABASE_URL: https://favhajfsiuovvkmisvhi.supabase.co
+          SUPABASE_KEY: sb_publishable_ee-Oj01FAYIEjugN7GZw6g_r62FQBMu
+        run: |
+          status=$(curl -s -o /dev/null -w "%{http_code}" \
+            "$SUPABASE_URL/rest/v1/organizations?select=id&limit=1" \
+            -H "apikey: $SUPABASE_KEY")
+          echo "응답 코드: $status"
+          test "$status" = "200"
