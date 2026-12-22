@@ -8,7 +8,7 @@ import { todayInSeoul } from "@/lib/format";
 import { getActiveMemberships } from "@/lib/memberships";
 import { can } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
-import { termOrgLabel } from "@/lib/terms";
+import { termOrgLabel, termYear } from "@/lib/terms";
 
 import { EventForm } from "../event-form";
 
@@ -44,10 +44,15 @@ async function NewEventContent() {
     );
   }
 
+  const thisYear = Number(todayInSeoul().slice(0, 4));
   return (
     <EventForm
-      terms={allowed.map((m) => ({ id: m.terms.id, label: `${termOrgLabel(m.terms.name, m.terms.organizations.name)}` }))}
-      year={Number(todayInSeoul().slice(0, 4))}
+      terms={allowed.map((m) => ({
+        id: m.terms.id,
+        label: `${termOrgLabel(m.terms.name, m.terms.organizations.name)}`,
+        year: termYear(m.terms.name, thisYear),
+      }))}
+      year={thisYear}
     />
   );
 }

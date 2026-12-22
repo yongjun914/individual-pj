@@ -7,7 +7,8 @@ import { EVENT_KIND_LABELS, EVENT_KINDS, KIND_EXTRA_FIELDS, suggestEventName, ty
 
 import { createEvent, updateEvent, type EventFieldErrors, type EventInput } from "./actions";
 
-export type EventTermOption = { id: string; label: string };
+/** year: 행사 이름 제안에 쓰는 연도 (학생회 연도 이름 기준, 예: 2027) */
+export type EventTermOption = { id: string; label: string; year: number };
 export type EditingEvent = EventInput & { id: string };
 
 /** 구글폼을 새로 만드는 주소 (로그인한 구글 계정으로 빈 폼이 열린다) */
@@ -36,8 +37,10 @@ export function EventForm({ terms, year, event }: { terms: EventTermOption[]; ye
   const [fieldErrors, setFieldErrors] = useState<EventFieldErrors>({});
 
   const [termId, setTermId] = useState(event?.termId ?? terms[0]?.id ?? "");
+  // 행사 이름 앞 연도는 오늘 날짜가 아니라 고른 학생회의 연도 이름을 따른다 (예: 2027)
+  const yearOf = (id: string) => terms.find((t) => t.id === id)?.year ?? year;
   const [kind, setKind] = useState<EventKind>((event?.kind as EventKind) ?? "opening");
-  const [name, setName] = useState(event?.name ?? suggestEventName("opening", year));
+  const [name, setName] = useState(event?.name ?? suggestEventName("opening", yearOf(termId)));
   const [nameTouched, setNameTouched] = useState(Boolean(event));
   const [feeText, setFeeText] = useState(event ? event.fee.toLocaleString("ko-KR") : "");
   const [extraFields, setExtraFields] = useState<string[]>(event?.extraFields ?? KIND_EXTRA_FIELDS.opening);
@@ -45,7 +48,7 @@ export function EventForm({ terms, year, event }: { terms: EventTermOption[]; ye
 
   function pickKind(k: EventKind) {
     setKind(k);
-    if (!nameTouched) setName(suggestEventName(k, year));
+    if (!nameTouched) setName(suggestEventName(k, yearOf(termId)));
     if (!event) setExtraFields(KIND_EXTRA_FIELDS[k]);
   }
 
@@ -89,7 +92,15 @@ export function EventForm({ terms, year, event }: { terms: EventTermOption[]; ye
 
       {!event && terms.length > 1 && (
         <Field label="학생회" error={fieldErrors.termId}>
-          <select value={termId} onChange={(e) => setTermId(e.target.value)} className={inputClass} aria-label="학생회">
+          <select
+            value={termId}
+            onChange={(e) => {
+              setTermId(e.target.value);
+              if (!nameTouched) setName(suggestEventName(kind, yearOf(e.target.value)));
+            }}
+            className={inputClass}
+            aria-label="학생회"
+          >
             {terms.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.label}
@@ -127,7 +138,7 @@ export function EventForm({ terms, year, event }: { terms: EventTermOption[]; ye
             setName(e.target.value);
           }}
           maxLength={50}
-          placeholder="예: 2026 개강총회"
+          placeholder={`예: ${yearOf(termId)} 개강총회`}
           className={inputClass}
           aria-label="행사 이름"
         />
