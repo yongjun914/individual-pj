@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Noto_Sans_KR } from "next/font/google";
+import { InstallBanner, ServiceWorkerRegister } from "@/components/pwa";
 import { schoolIcons } from "@/lib/school-brand";
 
 import "./globals.css";
@@ -42,7 +43,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ko"
       className={`${notoSansKr.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {/* 휴대폰 앱처럼 쓰기: 설치 안내(로그인 화면 포함)와 서비스 워커 */}
+        <InstallBanner />
+        <ServiceWorkerRegister />
+        {children}
+      </body>
     </html>
   );
 }
