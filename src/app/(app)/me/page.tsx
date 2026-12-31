@@ -14,6 +14,8 @@ import { termLabel, termOrgLabel } from "@/lib/terms";
 import { DeleteAccount, MyNameForm } from "../settings/controls";
 import { MyRoleRequest } from "../members/role-requests";
 
+import { PushToggle } from "./push-toggle";
+
 export const metadata: Metadata = { title: "마이페이지" };
 
 type MyMembership = {
@@ -102,8 +104,18 @@ async function MyContent() {
   const mineThisTerm = mine.filter((e) => activeTermIds.has(e.term_id as string));
   const myNeedsReceipt = mine.filter((e) => e.status === "needs_receipt").length;
 
+  // 결제·입금 알림은 결제 문자 연동 권한이 있는 멤버에게 간다
+  const canReceivePush = active.some((m) => can(m, "payments"));
+
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      <Card
+        className="lg:col-span-2"
+        title="알림"
+        description="결제·입금 문자가 들어오면 이 기기로 알려 드려요. 지출 알림을 누르면 바로 영수증을 첨부할 수 있어요. 기기마다 따로 켜야 해요."
+      >
+        <PushToggle canReceive={canReceivePush} />
+      </Card>
       <Card title="내 정보">
         <dl className="space-y-3">
           <div className="flex gap-4">

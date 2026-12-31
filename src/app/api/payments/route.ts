@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 
+import { after } from "next/server";
+
+import { formatWon } from "@/lib/format";
 import { dedupeSource, maskSms, parsePaymentSms } from "@/lib/payment-sms";
+import { sendPush, type PushPayload, type PushTarget } from "@/lib/push";
 import { createAnonClient } from "@/lib/supabase/anon";
 
 /**
@@ -41,6 +45,45 @@ const MESSAGES: Record<IngestResult["result"], string> = {
   invalid_token: "토큰이 올바르지 않거나 폐기되었어요.",
   bad_request: "요청 내용을 확인해 주세요.",
 };
+
+/** 결과별 알림 내용 (알릴 필요 없는 결과면 null) */
+function pushPayloadFor(
+  result: IngestResult["result"],
+  merchant: string | null,
+  amount: number | null,
+  expenseId?: string,
+  incomeId?: string,
+): PushPayload | null {
+  const money = amount ? formatWon(amount) : "";
+  const who = merchant?.trim() || "";
+  if (result === "created") {
+    return {
+      title: "지출이 기록됐어요",
+      body: `${[who || "사용처 미상", money].filter(Boolean).join(" ")} · 영수증을 첨부해 주세요`,
+      url: expenseId ? `/expenses/${expenseId}` : "/expenses",
+      tag: expenseId ? `expense-${expenseId}` : undefined,
+    };
+  }
+  if (result === "income_created") {
+    return {
+      title: "입금이 들어왔어요",
+      body: [who || "입금자 미상", money].filter(Boolean).join(" "),
+      url: incomeId ? `/incomes/${incomeId}` : "/incomes",
+      tag: incomeId ? `income-${incomeId}` : undefined,
+    };
+  }
+  if (result === "cancelled") {
+    return {
+      title: "결제가 취소됐어요",
+      body: [who, money].filter(Boolean).join(" ") || "취소된 결제를 지출에 반영했어요.",
+      url: expenseId ? `/expenses/${expenseId}` : "/expenses",
+    };
+  }
+  if (result === "unparsed") {
+    return { title: "읽지 못한 문자가 있어요", body: "결제 연동 화면에서 원문을 확인해 주세요.", url: "/settings/payments" };
+  }
+  return null;
+}
 
 function reply(result: IngestResult["result"], status: number, extra: Record<string, unknown> = {}) {
   return Response.json({ ok: status < 400, result, message: MESSAGES[result], ...extra }, { status });
@@ -92,6 +135,18 @@ export async function POST(request: Request) {
   const { result, expense_id, income_id } = data as IngestResult;
   if (result === "invalid_token") return reply(result, 401);
   if (result === "bad_request") return reply(result, 400);
+
+  // 결제 연동 권한이 있는 멤버에게 푸시 알림 (응답을 먼저 보내고 나서 보낸다)
+  const payload = pushPayloadFor(result, parsed.merchant, parsed.amount, expense_id, income_id);
+  if (payload) {
+    after(async () => {
+      const { data: targets } = await supabase.rpc("payment_push_targets", { p_token: token });
+      const expired = await sendPush((targets ?? []) as PushTarget[], payload);
+      for (const endpoint of expired) {
+        await supabase.rpc("drop_push_subscription", { p_token: token, p_endpoint: endpoint });
+      }
+    });
+  }
   return reply(result, 200, {
     ...(expense_id ? { expenseId: expense_id } : {}),
     ...(income_id ? { incomeId: income_id } : {}),

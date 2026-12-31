@@ -355,6 +355,31 @@ check("입금 문자로 수입 자동 기록", dep.result === "income_created" &
 const autoInc = (await as(A, `select term_id, source, payer, amount, created_by, received_on::text from public.incomes where id = $1`, [dep.income_id])).rows[0];
 check("자동 수입: 현재 기수·기타·입금자", autoInc.term_id === term2 && autoInc.source === "기타" && autoInc.payer === "김학생" && Number(autoInc.amount) === 50000 && autoInc.created_by === null && autoInc.received_on === "2026-12-02");
 
+// --- 푸시 알림: 결제 문자 토큰으로 받을 사람 찾기
+const anonQ = async (sql, params) => db.transaction(async (tx) => {
+  await tx.exec(`set local role anon;`);
+  return tx.query(sql, params);
+});
+await as(A, `select public.save_push_subscription('https://push/a1', 'pa', 'aa')`);
+await as(C, `select public.save_push_subscription('https://push/c1', 'pc', 'ac')`);
+const targets = (await anonQ(`select endpoint from public.payment_push_targets($1)`, [tokenRaw2])).rows.map((r) => r.endpoint);
+check("결제 알림은 그 학생회의 권한 있는 멤버에게만", targets.includes("https://push/a1") && !targets.includes("https://push/c1"));
+check("틀린 토큰이면 받을 사람 없음", (await anonQ(`select * from public.payment_push_targets($1)`, ["x".repeat(43)])).rows.length === 0);
+await expectError("비로그인은 구독 저장 불가",
+  () => anonQ(`select public.save_push_subscription('https://push/z', 'p', 'a')`, []), /permission denied/);
+await expectError("https가 아닌 주소는 거부",
+  () => as(A, `select public.save_push_subscription('http://push/a2', 'p', 'a')`), /올바르지/);
+await as(C, `select public.save_push_subscription('https://push/a1', 'pc2', 'ac2')`);
+check("같은 기기를 다른 계정이 구독하면 그 계정으로 옮겨짐",
+  (await db.query(`select user_id from public.push_subscriptions where endpoint = 'https://push/a1'`)).rows[0].user_id === C);
+await as(A, `select public.save_push_subscription('https://push/a1', 'pa', 'aa')`);
+await anonQ(`select public.drop_push_subscription($1, 'https://push/c1')`, [tokenRaw2]);
+check("받을 사람 목록에 없던 구독은 토큰으로 지울 수 없음",
+  (await db.query(`select count(*)::int as n from public.push_subscriptions where endpoint = 'https://push/c1'`)).rows[0].n === 1);
+await anonQ(`select public.drop_push_subscription($1, 'https://push/a1')`, [tokenRaw2]);
+check("만료된 구독은 정리됨",
+  (await db.query(`select count(*)::int as n from public.push_subscriptions where endpoint = 'https://push/a1'`)).rows[0].n === 0);
+
 // --- 기수 전환 후 멤버 옮기기 (설정 화면)
 await expectError("집행부원은 새 기수에 자기를 넣을 수 없음",
   () => as(B, `insert into public.memberships (term_id, user_id, role) values ($1, $2, 'member')`, [term2, B]), /row-level security/);
